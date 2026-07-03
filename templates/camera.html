@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>AI 3D Scanner — Camera</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#f0faf9;--card:#fff;
+  --teal:#0d9488;--teal-l:#ccfbf1;
+  --coral:#f43f5e;--muted:#6b7280;--border:#d1fae5;
+  --text:#0f4c45;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:#000;min-height:100dvh;display:flex;flex-direction:column;color:var(--text)}
+
+/* Header */
+.hdr{
+  background:rgba(0,0,0,.72);backdrop-filter:blur(12px);
+  padding:14px 18px;display:flex;align-items:center;justify-content:space-between;
+  position:absolute;top:0;left:0;right:0;z-index:10;
+}
+.logo{font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;gap:8px}
+.logo-dot{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#0d9488,#f43f5e);display:flex;align-items:center;justify-content:center;font-size:13px}
+.pill{padding:5px 13px;border-radius:20px;font-size:12px;font-weight:700;background:var(--teal-l);color:var(--teal);display:none}
+.pill.on{display:block}
+
+/* STATE SYSTEM */
+.state{display:none;position:fixed;inset:0;flex-direction:column}
+.state.on{display:flex}
+
+/* ── IDLE ── */
+.vf{flex:1;position:relative;background:#0a0a0a;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.guide{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+.guide-sq{
+  width:62vw;height:62vw;max-width:260px;max-height:260px;
+  border:2px solid rgba(255,255,255,.45);border-radius:20px;
+  position:relative;
+}
+.guide-sq::before,.guide-sq::after,
+.guide-c1,.guide-c2{
+  content:'';position:absolute;width:22px;height:22px;
+  border-color:var(--teal);border-style:solid;
+}
+.guide-sq::before{top:-2px;left:-2px;border-width:3px 0 0 3px;border-radius:8px 0 0 0}
+.guide-sq::after{top:-2px;right:-2px;border-width:3px 3px 0 0;border-radius:0 8px 0 0}
+.guide-c1{bottom:-2px;left:-2px;border-width:0 0 3px 3px;border-radius:0 0 0 8px}
+.guide-c2{bottom:-2px;right:-2px;border-width:0 3px 3px 0;border-radius:0 0 8px 0}
+
+.capbar{
+  background:rgba(0,0,0,.72);backdrop-filter:blur(12px);
+  padding:22px 24px max(28px,env(safe-area-inset-bottom));
+  display:flex;flex-direction:column;align-items:center;gap:10px;
+}
+.capbtn{
+  width:80px;height:80px;border-radius:50%;
+  border:4px solid rgba(255,255,255,.55);
+  background:rgba(255,255,255,.12);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:transform .12s,background .12s;
+}
+.capbtn:active{transform:scale(.88);background:rgba(255,255,255,.25)}
+.capbtn-inner{
+  width:60px;height:60px;border-radius:50%;
+  background:linear-gradient(135deg,#0d9488,#f43f5e);
+}
+.caphint{font-size:13px;color:rgba(255,255,255,.65)}
+
+/* ── PREVIEW ── */
+.pvwrap{flex:1;background:#0a0a0a;overflow:hidden}
+#pvimg{width:100%;height:100%;object-fit:cover;display:block}
+.pvbar{
+  background:rgba(0,0,0,.78);backdrop-filter:blur(12px);
+  padding:18px 24px max(28px,env(safe-area-inset-bottom));
+  display:flex;gap:12px;
+}
+.btn-ret{
+  flex:1;padding:16px;border:1.5px solid rgba(255,255,255,.3);
+  border-radius:16px;background:rgba(255,255,255,.1);
+  color:#fff;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+.btn-send{
+  flex:2;padding:16px;border:none;border-radius:16px;
+  background:linear-gradient(135deg,#0d9488,#f43f5e);
+  color:#fff;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+
+/* ── SENDING / DONE ── */
+.cstate{
+  flex:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:20px;padding:40px;text-align:center;background:var(--bg);
+}
+.bspin{
+  width:68px;height:68px;border-radius:50%;
+  border:4px solid var(--teal-l);border-top-color:var(--teal);
+  animation:sp .8s linear infinite;
+}
+@keyframes sp{to{transform:rotate(360deg)}}
+.cstate-icon{font-size:58px}
+.cstate-t{font-size:22px;font-weight:800;color:var(--text)}
+.cstate-s{font-size:14px;color:var(--muted);max-width:260px;line-height:1.5}
+.btn-again{
+  margin-top:10px;padding:15px 36px;border:1.5px solid var(--border);
+  border-radius:16px;background:var(--card);
+  color:var(--text);font-size:15px;font-weight:700;
+  cursor:pointer;font-family:inherit;
+  box-shadow:0 2px 14px rgba(13,148,136,.1);
+}
+
+canvas{display:none}
+</style>
+</head>
+<body>
+
+<!-- IDLE -->
+<div class="state on" id="s-idle">
+  <div class="vf">
+    <video id="vid" autoplay muted playsinline></video>
+    <div class="guide">
+      <div class="guide-sq">
+        <span class="guide-c1"></span>
+        <span class="guide-c2"></span>
+      </div>
+    </div>
+    <div class="hdr">
+      <div class="logo"><div class="logo-dot">🎯</div>AI 3D Scanner</div>
+      <div class="pill" id="pill">Ready</div>
+    </div>
+  </div>
+  <div class="capbar">
+    <div class="capbtn" onclick="capture()"><div class="capbtn-inner"></div></div>
+    <div class="caphint">Tap to photograph</div>
+  </div>
+</div>
+
+<!-- PREVIEW -->
+<div class="state" id="s-preview">
+  <div class="pvwrap"><img id="pvimg" alt="Preview"></div>
+  <div class="pvbar">
+    <button class="btn-ret" onclick="go('idle')">↺ Retake</button>
+    <button class="btn-send" onclick="sendPhoto()">Analyse →</button>
+  </div>
+</div>
+
+<!-- SENDING -->
+<div class="state" id="s-sending">
+  <div class="cstate">
+    <div class="bspin"></div>
+    <div class="cstate-t">Sending to Gemini AI</div>
+    <div class="cstate-s">Identifying the object and generating 3D model code…</div>
+  </div>
+</div>
+
+<!-- DONE -->
+<div class="state" id="s-done">
+  <div class="cstate">
+    <div class="cstate-icon">✅</div>
+    <div class="cstate-t">Photo Sent!</div>
+    <div class="cstate-s">Check the dashboard — your 3D model will appear in seconds</div>
+    <button class="btn-again" onclick="go('idle')">Scan Another</button>
+  </div>
+</div>
+
+<canvas id="cv"></canvas>
+
+<script>
+let dataUrl=null;
+function go(s){
+  document.querySelectorAll('.state').forEach(el=>el.classList.remove('on'));
+  document.getElementById('s-'+s).classList.add('on');
+}
+navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920}},audio:false})
+  .then(s=>{document.getElementById('vid').srcObject=s;document.getElementById('pill').classList.add('on')})
+  .catch(e=>alert('Camera error: '+e.message));
+function capture(){
+  const v=document.getElementById('vid'),c=document.getElementById('cv');
+  c.width=v.videoWidth;c.height=v.videoHeight;
+  c.getContext('2d').drawImage(v,0,0);
+  dataUrl=c.toDataURL('image/jpeg',0.90);
+  document.getElementById('pvimg').src=dataUrl;
+  go('preview');
+}
+function sendPhoto(){
+  if(!dataUrl)return;
+  go('sending');
+  const ws=new WebSocket('ws://{{LOCAL_IP}}:8000/ws/frames');
+  ws.onopen=()=>{ws.send(JSON.stringify({photo:true,frame:dataUrl}));setTimeout(()=>ws.close(),1200)};
+  ws.onclose=()=>go('done');
+  ws.onerror=()=>{go('idle');alert('Could not connect — make sure the server is running and you are on the same WiFi.')};
+}
+</script>
+</body>
+</html>

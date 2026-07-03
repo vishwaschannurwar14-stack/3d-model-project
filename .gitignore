@@ -1,0 +1,8 @@
+venv/
+__pycache__/
+*.pyc
+.cache/
+scanner.db
+scanner.db-shm
+scanner.db-wal
+.env
